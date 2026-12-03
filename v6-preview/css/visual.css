@@ -1,0 +1,95 @@
+/* Shared across the learning workspace, practice engine and local file tools. */
+:root {
+  --nav:#1389BE; --button:#168BC2;
+  --ui-font:Arial,Helvetica,"Microsoft YaHei","PingFang SC",sans-serif;
+}
+:root:not([data-theme=dark]) {
+  --bg:#EAF5FC; --background:var(--bg); --soft:var(--bg); --panel:#FFFFFF; --paper:var(--panel);
+  --ink:#242424; --muted:#667085; --line:#DCE5ED; --selected:#E3F2FD; --accent2:var(--selected);
+  --accent:var(--button); --brand:var(--button); --brand-hover:#106b99; --shadow:none;
+}
+html,body,button,input,select,textarea,pre {font-family:var(--ui-font);line-height:1.6}
+body {font-weight:400;color:var(--ink);background:var(--background,var(--bg))}
+h1,h2,h3,h4,.login-hero h1,.section-head h2 {font-weight:600;line-height:1.6}
+small,.small,.eyebrow,.stat>span,.muted.small,.logo small,.sidebar .sync,
+#syncBtn,.slot-label,.session-bar small {font-size:13px}
+button,.primary,.secondary,select,input:not([type=checkbox]):not([type=radio]),textarea,
+.panel,.card,.module,.welcome,.flash,.avatar,.login-form,.login-hero,fieldset,.qbank-branch,details,.exhibits,.slot,.practice-actions {border-radius:6px;box-shadow:none}
+.panel,.card,.login-form {padding:clamp(20px,2vw,24px)}
+.panel,.public-starts .module,.bow .group,.reading-layout .record {border:1px solid var(--line)}
+.two-col,.stats-grid,.module-grid,.split {gap:16px}
+.stats-grid,.panel,.practice-actions {margin-bottom:16px}
+button.primary,.login-hero .primary,.welcome .primary {background:var(--button);border-color:var(--button);color:#fff;font-weight:600}
+button.primary:hover:not(:disabled) {background:#1077aa;color:white}
+.login-hero,.welcome {background:var(--soft,var(--accent2));color:var(--ink);border:1px solid var(--line)}
+.login-hero h1,.welcome h2 {color:var(--ink)}
+.login-hero p,.login-hero .muted,.welcome p {color:var(--muted)}
+.login-hero a,.entry-links a {color:var(--brand-hover,var(--accent))}
+.login-mark,.logo-mark {border-radius:5px;background:var(--paper,var(--panel));color:#126d98}
+.sidebar,body>header,.top,.quiz-top,.session-bar,.panel.session-bar,#mobileNav {background:var(--nav);color:white;border:0}
+.top,.quiz-top,.session-bar {padding:16px 20px;border-radius:6px}
+.top .sync,.sidebar .sync,.sidebar .logo small,.session-bar small,.session-bar .session-clock,
+.session-bar .session-clock time,.quiz-top .muted,.quiz-top .timer {color:white}
+.sidebar nav button,#mobileNav button {color:white}
+.sidebar nav button.active,#mobileNav button.active,.sidebar nav button:hover,#mobileNav button:hover {background:#E3F2FD;color:#164669}
+.public-starts .module {padding:20px}
+.panel.session-bar {display:flex;align-items:center;gap:12px 16px;padding:16px 20px}
+.session-bar .actions {flex:1 1 auto}
+.session-bar .actions>b {color:#164669;background:#E3F2FD;font-weight:600}
+.session-clock,.tool-actions {display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.session-clock span {white-space:nowrap;font-size:14px}
+.session-bar .session-clock time {font-size:16px;font-weight:600}
+.tool-actions button {background:white;color:#19465c;border:1px solid #DCE5ED;display:inline-flex;align-items:center;gap:8px}
+.tool-actions [aria-pressed=true] {background:#E3F2FD}
+.tool-actions button:before {content:'';width:14px;height:14px;display:inline-block;box-sizing:border-box}
+#pause:before {width:8px;border-inline:2px solid currentColor}
+#bookmark:before {border:1.5px solid currentColor;border-radius:2px 2px 5px 5px;width:10px}
+#bookmark[aria-pressed=true]:before {background:currentColor}
+.answer-sheet h2[lang=en],.stem,#practice h2[lang=en] {font-size:18px;font-weight:500;line-height:1.6}
+.choice,.bow .choice,.option-list .choice {font-size:17px;line-height:1.6;font-weight:400}
+.native-choice {display:grid;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:12px;padding:12px 16px;border:1px solid var(--line);border-radius:5px;cursor:pointer}
+.native-choice input {width:18px;height:18px;margin:5px 0 0;accent-color:var(--button)}
+.native-choice:hover,.choice:hover:not(:disabled) {border-color:var(--button)}
+.native-choice.selected,.choice.selected,.choice:has(input:checked),.chosen {background:var(--selected,var(--accent2));border-color:var(--button);box-shadow:none}
+.native-choice:focus-within {outline:2px solid var(--button);outline-offset:2px}
+.native-choice.answer-correct {background:var(--correct-bg);border-color:var(--correct)}
+.native-choice.answer-wrong {background:var(--incorrect-bg);border-color:var(--incorrect)}
+.feedback {padding:0}.feedback p,.bilingual-rationale p {font-size:16px;line-height:1.6;font-weight:400}
+.question>.feedback {padding:20px}
+.practice-actions,.quiz-actions {gap:8px;align-items:center}
+.practice-actions button,.quiz-actions button {min-height:44px;min-width:96px;font-weight:500}
+.chart-text,.chart-entry pre {font-family:var(--ui-font);line-height:1.6}
+@media(max-width:720px){
+  .top,.panel.session-bar {padding:12px 16px}
+  .panel.session-bar {display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+  .session-clock {white-space:normal}
+  .native-choice {padding:10px}
+  .practice-actions button {min-width:78px}
+}
+.sidebar nav svg,#mobileNav svg {flex:none}
+.group h3,.matrix th,.chart-entry summary,.record>small,strong,b {font-weight:600}
+.session-bar .actions,.quiz-top>div {min-width:0;flex-wrap:wrap}
+
+.study-resource-list {background:#fff;border:1px solid #DCE5ED;border-radius:10px;padding:16px}
+.study-resource-list .study-resource-row {
+  display:grid;grid-template-columns:44px minmax(0,1fr) 16px;gap:12px;align-items:center;
+  width:100%;height:80px;padding:0 10px;background:#fff;color:#242424;
+  border:0;border-radius:0;text-align:start;
+}
+.study-resource-list .study-resource-row+.study-resource-row {border-top:1px solid #DCE5ED}
+.study-resource-list .study-resource-row:hover {background:#EAF5FC}
+.study-resource-icon {width:44px;height:44px;display:grid;place-items:center;border-radius:6px;background:#EAF5FC;color:#1389BE}
+.study-resource-text strong,.study-resource-text small {display:block}
+.study-resource-text strong {font-size:16px;font-weight:500}
+.study-resource-text small {font-size:13px;font-weight:400;color:#667085}
+.study-resource-arrow {display:flex;color:#667085}
+.study-resource-back {display:inline-flex;align-items:center;gap:6px;margin-bottom:16px}
+.study-resource-empty {color:#667085}
+.study-resource-list h2 {color:#242424}
+.study-resource-group {border:1px solid #DCE5ED;padding:10px 14px;margin:8px 0;color:#242424;background:#fff}
+.study-resource-group ul {margin:0;padding:0;list-style:none}
+.study-resource-group li {border-top:1px solid #DCE5ED;margin-top:10px;padding-top:10px;overflow-wrap:anywhere}
+.study-resource-group h3,.study-resource-group p {margin:0 0 4px}
+.study-resource-group small {color:#667085}
+.study-resource-group li>small {display:block}
+.bilingual-rationale .preserve {white-space:pre-wrap}

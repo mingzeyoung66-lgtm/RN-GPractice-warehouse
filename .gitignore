@@ -1,0 +1,21 @@
+# Private data — never commit
+private/
+*.key
+*.pem
+*.csv
+# Keep full banks and passphrases outside the public repository
+**/bank/private/
+*.nclex
+*-passphrase.txt
+NCLEX-Private-*.json
+*-plaintext.json
+bank-plaintext.json
+# OS / editor files
+.DS_Store
+Thumbs.db
+*.log
+node_modules/
+.env
+.env.*
+__pycache__/
+*.pyc
