@@ -1,0 +1,13 @@
+{
+  "schema": "nclex-keyring-v1",
+  "bundleId": "509d2167-e1f1-4a89-8624-4352b20c434c",
+  "sha256": "7564bc6d88275c629d8a532adfb5443ecb636f7e2088e99ec91249f5df02701f",
+  "recipients": [
+    {
+      "id": "cf474aaf667662307a51149611434c8527079aca99e36397a625ea119a9be2a6",
+      "salt": "yEsq/YTbz9r2Qi/bmE+MxA==",
+      "iv": "/cAjQqbnQn1Ws7mk",
+      "wrappedKey": "jN0h+OKurFwnnjLw/6asITcq5+WciSFFx0G0Ug+FDSXsgor3pxjSmz7GvGZPw5pl"
+    }
+  ]
+}

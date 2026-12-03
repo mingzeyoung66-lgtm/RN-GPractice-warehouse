@@ -67,7 +67,7 @@
   }
   async function encrypt(bank, passphrase) {
     validate(bank);
-    if (!passphrase) throw Error('请输入授权口令。');
+    if (!passphrase) throw Error('请输入私钥。');
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await derive(passphrase, salt, 'encrypt');
@@ -79,14 +79,14 @@
   }
   async function open(envelope, passphrase, writable = false) {
     if (!envelope || envelope.schema !== schema || envelope.iterations !== iterations) {
-      throw Error('请选择新版口令加密题库文件。');
+      throw Error('缓存题库格式无效。');
     }
     const salt = bytes(envelope.salt), iv = bytes(envelope.iv), cipher = bytes(envelope.ciphertext);
     if (salt.length !== 16 || iv.length !== 12 || cipher.length < 16) throw Error('加密文件格式无效。');
     const key = await derive(passphrase, salt, writable ? ['decrypt', 'encrypt'] : 'decrypt');
     let plain;
     try { plain = new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM', iv}, key, cipher)); }
-    catch { throw Error('解锁失败，请核对授权口令与加密题库文件。'); }
+    catch { throw Error('解锁失败，请核对私钥。'); }
     try { return {questions:validate(parse(new TextDecoder('utf-8',{fatal:true}).decode(plain))), key}; }
     finally { plain.fill(0); }
   }
@@ -171,9 +171,8 @@
     return saves;
   }
   function showCache() {
-    $('cache-note').textContent = cached ? '已缓存题库。输入口令即可继续上次练习。' : '';
+    $('cache-note').textContent = cached ? '已缓存题库。输入私钥并通过线上核验后即可继续。' : '';
     $('clear-cache').disabled = !cached;
-    $('new-session-options').hidden = Boolean(cached && !$('cipherFile').files.length);
   }
   async function refreshCache() {
     try { cached = await PrivateCache.read(); showCache(); }
@@ -214,10 +213,9 @@
       await PrivateCache.clear();
       cached = null;
       clear();
-      status('已清除本地缓存。下次需重新导入加密题库。');
+      status('已清除本地缓存。下次解锁将自动拉取题库。');
     } catch { status('清除失败，请重试。'); }
   };
-  $('cipherFile').onchange = showCache;
   refreshCache();
 
   function filtered(questions, {format, subject}) {
@@ -247,38 +245,74 @@
     window.scrollTo(0,0);
   }
   $('trial').onclick = () => { clear(); start(validate(TrialQuestions), {exam:false}); };
+  let settingsChanged = false;
+  $('new-session-options').addEventListener('change', () => { settingsChanged = true; });
+  $('unlock').addEventListener('reset', () => { settingsChanged = false; });
+
+  async function fetchAsset(name) {
+    const response = await fetch('bank/' + name, {cache:'no-store', credentials:'omit', redirect:'error'});
+    if (!response.ok) throw Error('未能读取线上授权或题库，请检查网络后重试。');
+    return response.text();
+  }
+  async function loadBank(config, cachedEnvelope, dek) {
+    let raw = cachedEnvelope?.bundleId === config.bundleId ? cachedEnvelope.raw : null;
+    const checksum = value => StudyKeyring.hash(new TextEncoder().encode(value));
+    if (!raw || await checksum(raw) !== config.sha256) raw = await fetchAsset('NCLEX-2046.enc.json');
+    if (await checksum(raw) !== config.sha256) throw Error('线上题库正在更新或校验失败，请稍后重试。');
+    return {questions:validate(await StudyKeyring.openBank(parse(raw),config.bundleId,dek)),
+      envelope:{bundleId:config.bundleId,raw}};
+  }
+
   $('unlock').onsubmit = async event => {
     event.preventDefault();
     const button = event.currentTarget.querySelector('button'), version = ++revision;
-    const file = $('cipherFile').files[0], passphrase = $('passphrase').value;
+    const privateKey = $('private-key').value.trim();
     const requested = {exam:$('mode').value === 'exam', format:$('bank-format').value, subject:$('bank-subject').value};
+    const explicitSettings = settingsChanged;
     if (!globalThis.crypto?.subtle) { status('请使用支持 Web Crypto 的 HTTPS 浏览器。'); return; }
     button.disabled = true;
-    $('passphrase').value = '';
+    $('private-key').value = '';
     try {
-      const existing = await PrivateCache.read();
-      const envelope = file ? parse(await file.text()) : existing?.envelope;
-      if (!envelope) throw Error('请先选择加密题库文件。');
-      const {questions, key} = await open(envelope, passphrase, true);
-      const same = existing && ['salt','iv','ciphertext'].every(field => envelope[field] === existing.envelope[field]);
-      const previous = same ? await readProgress(key, existing.progress) : null;
+      await StudyKeyring.identify(privateKey);
+      let config;
+      try { config = parse(await fetchAsset('keyring.json?check=' + crypto.randomUUID())); }
+      catch { throw Error('无法联网核验私钥，请稍后重试。'); }
+      const {id, dek} = await StudyKeyring.unwrap(config,privateKey);
+      let existing, questions, envelope;
+      try {
+        existing = await PrivateCache.read();
+        ({questions, envelope} = await loadBank(config,existing?.envelope,dek));
+      } finally { dek.fill(0); }
+      const key = await StudyKeyring.derive(privateKey,new TextEncoder().encode(config.bundleId),
+        'nclex-progress-key-v1',['encrypt','decrypt']);
+      let previous = null;
+      if (existing?.recipient === id && existing.envelope?.bundleId === config.bundleId) {
+        previous = await readProgress(key,existing.progress);
+      } else if (existing?.envelope?.schema === schema) {
+        try {
+          const legacy = await open(existing.envelope,privateKey,true);
+          if (JSON.stringify(legacy.questions) === JSON.stringify(questions)) {
+            previous = await readProgress(legacy.key,existing.progress);
+          }
+        } catch { /* The previous cache can belong to another key. */ }
+      }
       if (revision !== version) return;
-      const selected = file ? requested : previous.settings;
+      if (existing && !previous && !window.confirm('当前浏览器已有另一份本地进度。继续会替换这份缓存，是否继续？')) return;
+      const selected = previous && !explicitSettings ? previous.settings : requested;
       const sameSettings = previous && ['exam','format','subject'].every(field => selected[field] === previous.settings[field]);
       const selection = filtered(questions, selected);
-      if (existing && !same && !window.confirm('更换加密题库会覆盖当前浏览器已缓存的题库和历史进度。继续吗？')) return;
       const progress = sameSettings ? previous : {
         settings:selected, pos:0, answers:[], results:[], history:previous?.history || [], locked:false, finished:false
       };
       const token = crypto.randomUUID();
-      const sealed = await writeProgress(key, progress);
+      const sealed = await writeProgress(key,progress);
       if (revision !== version) return;
-      await PrivateCache.write(existing?.token, {token, envelope, progress:sealed});
+      await PrivateCache.write(existing?.token,{token,envelope,recipient:id,progress:sealed});
       navigator.storage?.persist?.().catch(() => {});
-      cached = {token, envelope};
+      cached = {token,envelope,recipient:id};
       if (revision !== version) return;
-      active = {token, key};
-      start(selection, selected, progress);
+      active = {token,key};
+      start(selection,selected,progress);
     } catch (err) { if (revision === version) status(err.message); }
     finally { button.disabled = false; }
   };
