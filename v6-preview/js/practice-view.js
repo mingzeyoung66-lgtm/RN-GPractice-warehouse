@@ -29,7 +29,7 @@ const PracticeView = (() => {
         </label></td>`).join('');
       return `<tr><th scope="row" lang="en">${e(part.label)}</th>${cells}</tr>`;
     }).join('');
-    return `<div class="scroll" tabindex="0" aria-label="作答矩阵"><table class="matrix">
+    return `<div class="scroll" tabindex="0" role="region" aria-label="作答矩阵"><table class="matrix">
       <thead><tr><th scope="col">项目</th>${headings}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
@@ -52,7 +52,7 @@ const PracticeView = (() => {
             aria-pressed="${selected}" ${disabled}>${e(description.join(' | ') || label)}</button></td></tr>`;
         }).join('');
       }).join('');
-      return `<div class="scroll"><table class="matrix"><tbody>${rows}</tbody></table></div>`;
+      return `<div class="scroll" tabindex="0" role="region" aria-label="作答表格"><table class="matrix"><tbody>${rows}</tbody></table></div>`;
     }
     const drag = q.type.startsWith('Drag-and-drop') || q.type === 'Bow-tie';
     const groups = q.parts.map((part, i) => {
@@ -83,7 +83,7 @@ const PracticeView = (() => {
       const lines = body.split('\n');
       const table = lines.length > 1 && lines.every(line => line.includes('|'));
       const text = table
-        ? '<div class="scroll"><table class="matrix chart-table" lang="en"><tbody>' + lines.map(line =>
+        ? '<div class="scroll" tabindex="0" role="region" aria-label="病例资料表格"><table class="matrix chart-table" lang="en"><tbody>' + lines.map(line =>
           '<tr>' + line.split('|').map(cell => `<td>${e(cell.trim())}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>'
         : `<div class="chart-text" lang="en">${e(body)}</div>`;
       return `<details class="chart-entry" open><summary>${e(recordLabel[title] || title)}</summary>${text}</details>`;

@@ -1,18 +1,21 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>私有题库练习 · 护理学习中心</title><link rel="stylesheet" href="css/practice.css"><link rel="stylesheet" href="css/visual.css?v=6.2"></head>
+<title>私有题库练习 · 护理学习中心</title><link rel="stylesheet" href="css/practice.css"><link rel="stylesheet" href="css/visual.css?v=6.2"><link rel="stylesheet" href="css/private-study.css?v=2"></head>
 <body data-private-page="study"><header><h1>私有题库练习</h1></header><main>
 <div id="entry">
 <section class="panel"><h2>免费试用</h2><p>3 道原创样题，提交后查看解析。</p><button class="primary" id="trial" type="button">开始试用</button></section>
-<section class="panel"><h2>授权口令</h2><p>请选入管理员私下交付的加密题库文件，并输入授权口令。</p>
+<section class="panel"><h2>授权口令</h2><p>首次使用请选择管理员交付的加密题库，并输入授权口令。缓存后只需输入口令即可续练。</p>
 <p>仓库和页面仅公开原创样题，无全量题库明文或下载链接。题库在浏览器内解密，授权客户端仍可通过调试、逆向或抓包提取数据。更严格的隔离需要受控后端与私有存储。</p>
-<form id="unlock"><p><label>加密题库 <input id="cipherFile" type="file" accept=".nclex,.json,application/json" required></label></p>
+<p>练习页已移除导出功能，并限制题目和解析的随手复制。浏览器开发者工具、截屏和录屏仍可获取页面内容。</p>
+<p>题库与作答进度加密保存在当前设备的当前浏览器中，不会跨设备同步。浏览器清理站点数据后需要重新导入。</p>
+<p id="cache-note" role="status"></p>
+<form id="unlock"><p><label>加密题库 <input id="cipherFile" type="file" accept=".nclex,.json,application/json"></label></p>
 <p><label>授权口令 <input id="passphrase" type="password" autocomplete="off" required></label></p>
-<p><label>题库范围 <select id="bank-format"><option value="">全部题型</option><option value="Traditional">传统题</option><option value="NGN">NGN 新题型</option></select></label></p>
+<div id="new-session-options"><p><label>题库范围 <select id="bank-format"><option value="">全部题型</option><option value="Traditional">传统题</option><option value="NGN">NGN 新题型</option></select></label></p>
 <p><label>护理科目 <select id="bank-subject"><option value="">全部科目</option><option>基础护理</option><option>成人护理</option><option>儿童护理</option><option>妇产科护理</option><option>精神科护理</option><option>药理学</option><option>综合／待细分</option></select></label></p>
-<label>练习模式 <select id="mode"><option value="tutor">教学模式</option><option value="exam">考试模式</option></select></label>
-<div class="actions"><button class="primary">解锁练习</button></div></form></section></div>
+<label>练习模式 <select id="mode"><option value="tutor">教学模式</option><option value="exam">考试模式</option></select></label></div>
+<div class="actions"><button class="primary">解锁练习</button><button id="clear-cache" type="button" disabled>清除本地缓存</button></div></form></section></div>
 <p id="status" role="status" aria-live="polite"></p>
-<section id="session" hidden><div class="actions"><button id="lock">结束并锁定</button></div><p id="bank-summary" aria-live="polite"></p><div id="practice"></div></section></main>
-<script src="js/practice-score.js"></script><script src="js/practice-labels.js"></script><script src="js/practice-view.js"></script><script src="js/trial.js"></script><script src="js/private-bank.js"></script></body></html>
+<section id="session" hidden><div class="actions"><button id="lock">锁定会话</button><span id="save-state" role="status"></span></div><p id="bank-summary" aria-live="polite"></p><div id="practice"></div></section></main>
+<script src="js/practice-score.js"></script><script src="js/practice-labels.js"></script><script src="js/practice-view.js?v=2"></script><script src="js/trial.js"></script><script src="js/private-cache.js?v=1"></script><script src="js/private-bank.js?v=4"></script></body></html>
