@@ -1,0 +1,11 @@
+{
+  "background_color": "#EAF5FC",
+  "description": "护理题库练习、临床判断训练与个人复习。",
+  "display": "standalone",
+  "name": "NCLEX-RN 护理学习中心",
+  "orientation": "any",
+  "scope": "./",
+  "short_name": "护理学习中心",
+  "start_url": "./index.html",
+  "theme_color": "#1389BE"
+}

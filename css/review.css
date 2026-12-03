@@ -1,0 +1,19 @@
+.review-workspace{min-width:0}
+.review-workspace .review-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.6rem;padding:0;margin:0 0 1rem;color:var(--ink);background:none}
+.review-heading h2,.review-card h3,.review-card p{margin:0}
+.review-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(.3rem,1vw,.8rem);margin-bottom:1rem}
+.review-metrics button{display:grid;gap:.35rem;text-align:left;padding:clamp(.45rem,1.5vw,1rem);background:var(--soft);color:var(--ink)}
+.review-metrics button[aria-pressed=true]{border-color:var(--brand)}
+.review-metrics span{font-size:.88rem;color:var(--muted)}
+.review-metrics strong{font-size:clamp(1.25rem,3vw,1.75rem);font-variant-numeric:tabular-nums}
+.review-tabs,.review-count,.review-meta{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.review-tabs{margin:1rem 0}
+.review-count,.review-meta{justify-content:space-between}
+.review-count{margin:.8rem 0}
+.review-card{display:grid;gap:.45rem;min-width:0;padding:1rem 0;border-top:1px solid var(--line)}
+.review-card h3{font-size:16px;font-weight:500;color:var(--ink)}
+.review-meta,.review-dates,.review-retention span{font-size:.87rem;color:var(--muted)}
+.review-state{padding:.08rem .55rem;border:1px solid var(--line);border-radius:4px;color:var(--ink);background:var(--soft)}
+.review-retention{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.review-retention progress{width:min(100%,10rem);height:8px;accent-color:#3278b9}
+.review-card .actions{margin:.15rem 0}

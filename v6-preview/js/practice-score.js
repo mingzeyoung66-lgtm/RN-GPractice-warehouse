@@ -1,0 +1,31 @@
+(function(root) {
+  function selected(part, values) {
+    return [...new Set(values || [])].filter(k => Number.isInteger(k) && k >= 0 && k < part.options.length);
+  }
+  function valid(q, answers) {
+    return q.parts.every((p,i) => {
+      const values = selected(p, answers[i]);
+      return values.length > 0 && (p.n == null || values.length === p.n);
+    });
+  }
+  function score(q, answers) {
+    const units = q.parts.map((p,i) => {
+      const values = selected(p, answers[i]);
+      const hits = p.keys.filter(k => values.includes(k));
+      const wrong = values.filter(k => !p.keys.includes(k));
+      const missed = p.keys.filter(k => !values.includes(k));
+      const debit = ['plus','plusMinus'].includes(q.rule) ? wrong.length : 0;
+      return {hits,wrong,missed,earned:Math.max(0,hits.length-debit),max:p.keys.length};
+    });
+    if (q.rule === 'rationale') {
+      // First response is the controlling decision. Each linked reason is one scoring unit.
+      const correct = u => u.earned===u.max && !u.wrong.length;
+      const reasons = units.slice(1), max = Math.max(1,reasons.length);
+      return {earned:correct(units[0]) ? (reasons.length ? reasons.filter(correct).length : 1) : 0, max, units};
+    }
+    return {earned:units.reduce((n,u)=>n+u.earned,0),max:units.reduce((n,u)=>n+u.max,0),units};
+  }
+  const api={score,valid};
+  if(typeof module==='object' && module.exports) module.exports=api;
+  else root.PracticeScore=api;
+})(globalThis);
