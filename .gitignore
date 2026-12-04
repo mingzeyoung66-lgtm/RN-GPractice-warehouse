@@ -19,3 +19,6 @@ node_modules/
 .env.*
 __pycache__/
 *.pyc
+
+# Local NCLEX credential ledger and its temporary files
+/.private/
