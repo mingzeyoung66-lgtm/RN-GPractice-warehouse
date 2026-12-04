@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const crypto = require('node:crypto');
 const ring = require('../v6-preview/js/keyring.js');
+const newPrivateKey = require('./new-private-key.cjs');
 const {decrypt, validate} = require('../v6-preview/js/private-bank.js');
 
 const read = path => fs.readFileSync(path, 'utf8');
@@ -35,7 +36,7 @@ async function main() {
     try {
       const index = replaced ? config.recipients.findIndex(slot => slot.id === replaced) : -1;
       if (replaced && index < 0) throw Error('找不到要替换的授权条目。');
-      const privateKey = crypto.randomBytes(32).toString('base64url');
+      const privateKey = await newPrivateKey(new Set(config.recipients.map(entry => entry.id)));
       const slot = await ring.wrap(privateKey,config.bundleId,dek);
       fs.writeFileSync(output,privateKey + '\n',{flag:'wx',mode:0o600});
       if (replaced) config.recipients[index] = slot;

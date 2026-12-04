@@ -1,6 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const crypto = require('node:crypto');
+const newPrivateKey = require('./new-private-key.cjs');
 const ring = require('../v6-preview/js/keyring.js');
 
 const ownerId = 'a51605e62968be0387147ca3ac2d024986245aeef51a5ae174fa17dfe8fdcfe1';
@@ -87,9 +87,10 @@ async function main() {
     for (const row of rows) {
       if (row.state === '已废除') { if (existing.delete(row.id)) revoked++; continue; }
       if (existing.has(row.id)) continue;
-      if (!row.id) row.key = crypto.randomBytes(32).toString('base64url');
+      if (!row.id) row.key = await newPrivateKey(ids);
       const slot = await ring.wrap(row.key,config.bundleId,dek);
       row.id = slot.id;
+      ids.add(slot.id);
       existing.set(slot.id,slot);
       added++;
     }

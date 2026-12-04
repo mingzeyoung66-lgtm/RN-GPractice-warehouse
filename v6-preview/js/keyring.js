@@ -15,7 +15,9 @@ const StudyKeyring = (() => {
   }
   async function identify(value) {
     const key = value.trim();
-    if (!/^[A-Za-z0-9_-]{32}$|^[A-Za-z0-9_-]{43}$/.test(key)) throw Error('私钥无效或已废除。');
+    const legacy = /^(?:[A-Za-z0-9_-]{32}|[A-Za-z0-9_-]{43})$/.test(key);
+    const short = /^[A-Z0-9]{8}$/.test(key) && key.replace(/[0-9]/g,'').length === 2;
+    if (!legacy && !short) throw Error('私钥无效或已废除。');
     return hash(text.encode('nclex-recipient-v1:' + key));
   }
   async function derive(value, salt, context, usages) {
