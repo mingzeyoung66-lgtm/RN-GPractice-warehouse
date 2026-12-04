@@ -1,8 +1,8 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>私有题库练习 · 护理学习中心</title><link rel="stylesheet" href="css/practice.css"><link rel="stylesheet" href="css/visual.css?v=6.2"><link rel="stylesheet" href="css/private-study.css?v=2"></head>
-<body data-private-page="study"><header><h1>私有题库练习</h1></header><main>
+<title>国际护士练习题 · NCLEX RN</title><link rel="stylesheet" href="css/practice.css"><link rel="stylesheet" href="css/visual.css?v=6.2"><link rel="stylesheet" href="css/private-study.css?v=3"></head>
+<body data-private-page="study"><header><h1>国际护士练习题 <small>NCLEX RN</small></h1></header><main>
 <div id="entry">
 <section class="panel"><h2>免费试用</h2><p>3 道原创样题，提交后查看解析。</p><button class="primary" id="trial" type="button">开始试用</button></section>
 <section class="panel"><h2>私钥解锁</h2><p>输入您的专属私钥。页面自动读取线上授权配置和题库密文，题库在浏览器内解密。</p>
@@ -12,10 +12,13 @@
 <p id="cache-note" role="status"></p>
 <form id="unlock">
 <p><label>私钥 <input id="private-key" type="password" placeholder="输入您的专属私钥" autocomplete="off" autocapitalize="none" spellcheck="false" required></label></p>
-<div id="new-session-options"><p><label>题库范围 <select id="bank-format"><option value="">全部题型</option><option value="Traditional">传统题</option><option value="NGN">NGN 新题型</option></select></label></p>
-<p><label>护理科目 <select id="bank-subject"><option value="">全部科目</option><option>基础护理</option><option>成人护理</option><option>儿童护理</option><option>妇产科护理</option><option>精神科护理</option><option>药理学</option><option>综合／待细分</option></select></label></p>
+<div id="new-session-options"><p><label>护理科目 <select id="bank-subject"><option value="">全部科目</option><option>基础护理</option><option>成人护理</option><option>儿童护理</option><option>妇产科护理</option><option>精神科护理</option><option>药理学</option><option>综合／待细分</option></select></label></p>
 <label>练习模式 <select id="mode"><option value="tutor">教学模式</option><option value="exam">考试模式</option></select></label></div>
 <div class="actions"><button class="primary">私钥解锁</button><button id="clear-cache" type="button" disabled>清除本地缓存</button></div></form></section></div>
 <p id="status" role="status" aria-live="polite"></p>
-<section id="session" hidden><div class="actions"><button id="lock">锁定会话</button><span id="save-state" role="status"></span></div><p id="bank-summary" aria-live="polite"></p><div id="practice"></div></section></main>
-<script src="js/practice-score.js"></script><script src="js/practice-labels.js"></script><script src="js/practice-view.js?v=2"></script><script src="js/trial.js"></script><script src="js/private-cache.js?v=1"></script><script src="js/keyring.js?v=1"></script><script src="js/private-bank.js?v=5"></script></body></html>
+<section id="session" hidden><div class="actions"><button id="lock">锁定会话</button><span id="save-state" role="status"></span></div><p id="bank-summary" aria-live="polite"></p><form id="question-nav" class="panel" hidden>
+<label>题型 <select id="bank-format"><option value="">全部题型</option><option value="Traditional">传统题</option><option value="NGN">NGN 新题型</option></select></label>
+<label>题号 <input id="question-number" type="number" inputmode="numeric" min="1" step="1" required></label>
+<button type="submit">跳转</button><p id="nav-status" role="status"></p>
+</form><div id="practice"></div></section></main>
+<script src="js/practice-score.js"></script><script src="js/practice-labels.js"></script><script src="js/practice-view.js?v=2"></script><script src="js/trial.js"></script><script src="js/private-cache.js?v=2"></script><script src="js/keyring.js?v=1"></script><script src="js/private-bank.js?v=6"></script></body></html>

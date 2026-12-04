@@ -129,7 +129,7 @@
   document.addEventListener('copy', preventQuestionCopy);
   document.addEventListener('cut', preventQuestionCopy);
   const progressContext = new TextEncoder().encode('nclex-private-study-progress-v1');
-  let bank = [], pos = 0, answers = [], results = [], history = [];
+  let bank = [], pos = 0, answers = [], drafts = {}, results = {}, history = [], format = '';
   let locked = false, target = null, exam = false, revision = 0, finished = false;
   let active = null, cached = null, settings = null, saves = Promise.resolve();
   let queueError = null, closing = false;
@@ -152,16 +152,15 @@
   function saveProgress() {
     if (!active) return saves;
     const session = active;
-    const snapshot = {settings, pos, answers, results, history, locked, finished};
+    const snapshot = {navigation:1, settings, pos, answers, drafts, results, history, format, finished};
     // Serialize now. The user may keep interacting while earlier writes finish.
     const copy = JSON.parse(JSON.stringify(snapshot));
     $('save-state').textContent = '正在保存本地进度…';
     saves = saves.then(async () => {
       const progress = await writeProgress(session.key, copy);
       const token = crypto.randomUUID();
-      await PrivateCache.write(session.token, {token, progress});
+      await PrivateCache.write(session.id, session.token, {token, progress});
       session.token = token;
-      cached.token = token;
       queueError = null;
       $('save-state').textContent = '本地进度已保存';
     }).catch(error => {
@@ -175,11 +174,11 @@
     $('clear-cache').disabled = !cached;
   }
   async function refreshCache() {
-    try { cached = await PrivateCache.read(); showCache(); }
+    try { cached = await PrivateCache.hasData(); showCache(); }
     catch { $('cache-note').textContent = '当前浏览器无法读取本地缓存。'; }
   }
   function clear() {
-    revision++; bank=[]; pos=0; answers=[]; results=[]; history=[]; locked=false;
+    revision++; bank=[]; pos=0; answers=[]; drafts={}; results={}; history=[]; format=''; locked=false;
     target=null; active=null; settings=null; queueError=null; finished=false;
     $('practice').replaceChildren(); $('bank-summary').textContent='';
     $('unlock').reset(); $('session').hidden=true; $('entry').hidden=false;
@@ -200,13 +199,13 @@
   // Never keep an unlocked session in the browser back/forward cache.
   addEventListener('pagehide', () => {
     if (active) {
-      revision++; active = null; bank = []; answers = []; results = []; history = [];
+      revision++; active = null; bank = []; answers = []; drafts = {}; results = {}; history = [];
       $('practice').replaceChildren();
     }
   });
   addEventListener('pageshow', event => { if (event.persisted) { clear(); refreshCache(); } });
   $('clear-cache').onclick = async () => {
-    if (!window.confirm('清除当前浏览器中的加密题库、作答记录与进度？')) return;
+    if (!window.confirm('清除当前浏览器中所有私钥的加密题库、作答记录与进度？')) return;
     revision++;
     try {
       await saves;
@@ -228,16 +227,73 @@
     const cases = new Set(Array.from(matches, q => q.case).filter(Boolean));
     return questions.filter(q => matches.has(q) || cases.has(q.case));
   }
+  function questionIndexes() {
+    const cases = new Set(bank.filter(q => q.case && q.format === format).map(q => q.case));
+    return bank.flatMap((q,index) => !format || q.format === format || cases.has(q.case) ? [index] : []);
+  }
+  function allowedIndex(index) {
+    const q = bank[index];
+    if (!q.case) return index;
+    const first = index - q.step + 1;
+    for (let i = first; i < first + 6; i++) if (!results[i]) return i;
+    return index;
+  }
+  function move(index) {
+    if (!locked && bank[pos]) drafts[pos] = answers;
+    pos = index;
+    locked = Boolean(results[pos]);
+    answers = locked ? results[pos].answers : (drafts[pos] || []);
+    finished = false;
+    target = null;
+    render(); saveProgress();
+  }
+  $('bank-format').onchange = () => {
+    if (closing) { $('bank-format').value = format; return; }
+    const old = format;
+    format = $('bank-format').value;
+    const indexes = questionIndexes();
+    if (!indexes.length) {
+      format = old;
+      $('bank-format').value = old;
+      $('nav-status').textContent = '当前科目没有该题型。';
+      return;
+    }
+    move(indexes.includes(pos) ? pos : allowedIndex(indexes.find(index => !results[index]) ?? indexes[0]));
+  };
+  $('question-nav').onsubmit = event => {
+    event.preventDefault();
+    if (closing) return;
+    const requested = questionIndexes()[Number($('question-number').value) - 1];
+    if (requested === undefined) return;
+    const index = allowedIndex(requested);
+    move(index);
+    if (index !== requested) $('nav-status').textContent = '连续病例需按阶段作答，已定位到当前可答阶段。';
+    practice.scrollIntoView({block:'start'});
+  };
+
+  function migrate(questions, progress) {
+    if (!progress || progress.navigation === 1) return progress;
+    const previous = arrange(filtered(questions, progress.settings));
+    const expanded = arrange(filtered(questions, {...progress.settings,format:''}));
+    const indexes = new Map(expanded.map((q,index) => [q.id,index]));
+    const pos = indexes.get(previous[progress.pos]?.id) ?? 0;
+    const results = Object.fromEntries(progress.results.map((value,index) => [indexes.get(previous[index].id),value]));
+    return {...progress,navigation:1,pos,results,drafts:{},format:progress.settings.format || ''};
+  }
   function start(questions, studySettings, progress) {
     bank = arrange(questions);
     settings = studySettings;
     exam = studySettings.exam;
-    if (progress) ({pos, answers, results, history, locked, finished} = progress);
+    if (progress) {
+      ({pos, answers, drafts, results, history, format, finished} = progress);
+      locked = Boolean(results[pos]);
+    }
     const traditional = bank.filter(q => q.format === 'Traditional').length;
     $('bank-summary').textContent = '共 ' + bank.length + ' 道 · 传统题 ' + traditional +
       ' 道 · NGN ' + (bank.length - traditional) + ' 道';
     $('unlock').reset();
     $('session').hidden = false;
+    $('question-nav').hidden = !active;
     $('entry').hidden = true;
     $('save-state').textContent = active ? '本地进度已保存' : '免费试用';
     status('');
@@ -267,7 +323,7 @@
     event.preventDefault();
     const button = event.currentTarget.querySelector('button'), version = ++revision;
     const privateKey = $('private-key').value.trim();
-    const requested = {exam:$('mode').value === 'exam', format:$('bank-format').value, subject:$('bank-subject').value};
+    const requested = {exam:$('mode').value === 'exam', format:'', subject:$('bank-subject').value};
     const explicitSettings = settingsChanged;
     if (!globalThis.crypto?.subtle) { status('请使用支持 Web Crypto 的 HTTPS 浏览器。'); return; }
     button.disabled = true;
@@ -280,7 +336,7 @@
       const {id, dek} = await StudyKeyring.unwrap(config,privateKey);
       let existing, questions, envelope;
       try {
-        existing = await PrivateCache.read();
+        existing = await PrivateCache.read(id);
         ({questions, envelope} = await loadBank(config,existing?.envelope,dek));
       } finally { dek.fill(0); }
       const key = await StudyKeyring.derive(privateKey,new TextEncoder().encode(config.bundleId),
@@ -297,21 +353,22 @@
         } catch { /* The previous cache can belong to another key. */ }
       }
       if (revision !== version) return;
-      if (existing && !previous && !window.confirm('当前浏览器已有另一份本地进度。继续会替换这份缓存，是否继续？')) return;
       const selected = previous && !explicitSettings ? previous.settings : requested;
-      const sameSettings = previous && ['exam','format','subject'].every(field => selected[field] === previous.settings[field]);
-      const selection = filtered(questions, selected);
-      const progress = sameSettings ? previous : {
-        settings:selected, pos:0, answers:[], results:[], history:previous?.history || [], locked:false, finished:false
+      const sameSettings = previous && ['exam','subject'].every(field => selected[field] === previous.settings[field]);
+      const selection = filtered(questions, {...selected,format:''});
+      const progress = sameSettings ? migrate(questions, previous) : {
+        navigation:1, settings:selected, pos:0, answers:[], drafts:{}, results:{},
+        history:previous?.history || [], format:'', finished:false
       };
       const token = crypto.randomUUID();
       const sealed = await writeProgress(key,progress);
       if (revision !== version) return;
-      await PrivateCache.write(existing?.token,{token,envelope,recipient:id,progress:sealed});
+      const expected = existing?.recipient === id || previous ? existing?.token : undefined;
+      await PrivateCache.write(id,expected,{token,envelope,recipient:id,progress:sealed});
       navigator.storage?.persist?.().catch(() => {});
-      cached = {token,envelope,recipient:id};
+      cached = true;
       if (revision !== version) return;
-      active = {token,key};
+      active = {token,key,id};
       start(selection,selected,progress);
     } catch (err) { if (revision === version) status(err.message); }
     finally { button.disabled = false; }
@@ -336,37 +393,49 @@
     const scroll = keepView ? Array.from(node.querySelectorAll('.scroll'), el => el.scrollLeft) : [];
     const focus = keepView && node.contains(document.activeElement) ? document.activeElement.dataset : null;
     const focusKeys = focus ? ['i','j','select','drop','remove','slot'].filter(key => key in focus) : [];
+    const indexes = questionIndexes(), ordinal = indexes.indexOf(pos) + 1;
+    $('question-nav').hidden = !active || (exam && finished);
+    const entries = Object.entries(results);
+    $('bank-format').value = format;
+    $('question-number').max = indexes.length;
+    $('question-number').value = ordinal || '';
+    $('nav-status').textContent = '';
     if (finished || !q) {
-      const earned=results.reduce((n,r) => n+r.earned,0), max=results.reduce((n,r) => n+r.max,0);
-      node.innerHTML='<section class="panel"><h2>练习完成</h2><p>训练得分 '+earned+' / '+max+'，共 '+results.length+' 题。</p>'+
+      const earned=entries.reduce((n,[,r]) => n+r.earned,0), max=entries.reduce((n,[,r]) => n+r.max,0);
+      node.innerHTML='<section class="panel"><h2>练习完成</h2><p>训练得分 '+earned+' / '+max+'，共 '+entries.length+' 题。</p>'+
         (active ? '<p>当前题库累计提交 '+history.length+' 次。</p>' : '')+
         '<button id="restart" type="button">重新练习</button></section>';
       $('restart').onclick = () => {
         if (closing) return;
-        pos=0; answers=[]; results=[]; target=null; locked=false; finished=false;
-        render(); saveProgress();
+        locked=false; answers=[]; drafts={}; results={}; move(indexes[0]);
       };
-      results.forEach((r,i) => node.insertAdjacentHTML('beforeend',PracticeView.feedback(bank[i],r)));
+      entries.forEach(([i,r]) => node.insertAdjacentHTML('beforeend',PracticeView.feedback(bank[i],r)));
       return;
     }
     const records = PracticeView.records(q);
-    node.innerHTML='<div class="panel session-bar"><strong>第 '+(pos+1)+' / '+bank.length+' 题</strong> · '+e(kindLabel[q.type] || q.type)+
+    node.innerHTML='<div class="panel session-bar"><strong>第 '+ordinal+' / '+indexes.length+' 题</strong> · '+e(kindLabel[q.type] || q.type)+
       (q.case?' · 病例进度 '+q.step+' / 6':'')+'</div><div class="split '+(q.format==='Traditional'?'reading-layout':q.type==='Bow-tie'?'bow-layout':'')+
       '"><section class="panel record"><details class="record-fold" open><summary>患者记录</summary>'+records+'</details></section>'+
       '<section class="panel answer-sheet"><h2 lang="en">'+e(q.stem)+'</h2>'+PracticeView.controls(q,answers,locked,target)+'</section></div>';
-    if (locked) {
-      const start = q.case ? pos-q.step+1 : pos;
-      for (let i=start;i<=pos;i++) node.insertAdjacentHTML('beforeend',PracticeView.feedback(bank[i],results[i]));
+    const caseFirst = q.case ? pos-q.step+1 : pos;
+    const caseIndexes = q.case ? Array.from({length:6}, (_,i) => caseFirst+i) : [pos];
+    if (locked && !exam && caseIndexes.every(index => results[index])) {
+      for (const index of caseIndexes) node.insertAdjacentHTML('beforeend',PracticeView.feedback(bank[index],results[index]));
     }
     node.insertAdjacentHTML('beforeend','<div class="study-bar"><p id="action-status" role="status"></p><div class="actions">'+
       '<button id="submitAnswer" class="primary" type="button"></button>'+
       '<button id="finish-session" type="button">交卷</button></div></div>');
     const go = $('submitAnswer');
-    go.textContent=locked?(pos+1===bank.length?'查看结果':'下一题'):'提交答案';
+    function nextIndex() {
+      if (q.case && q.step < 6 && !results[pos+1]) return pos+1;
+      return indexes.find(index => index > pos && !results[index]) ??
+        indexes.find(index => index !== pos && !results[index]);
+    }
+    go.textContent=locked?(nextIndex()===undefined?'查看结果':'下一题'):'提交答案';
     function advance() {
-      pos++; answers=[]; target=null; locked=false;
-      if (pos===bank.length) finished=true;
-      render(); saveProgress();
+      const next = nextIndex();
+      if (next !== undefined) move(allowedIndex(next));
+      else { finished=true; answers=[]; target=null; render(); saveProgress(); }
       node.scrollIntoView({block:'start'});
     }
     go.onclick=() => {
@@ -375,16 +444,19 @@
         if (!PracticeScore.valid(q,answers)) {status('请完成所有必选项。');return;}
         const {earned,max}=PracticeScore.score(q,answers);
         const result={answers:answers.map(a=>a?.slice()),earned,max};
-        results.push(result);
+        results[pos]=result;
+        delete drafts[pos];
+        locked=true;
         if (active) history.push({questionId:q.id, submittedAt:Date.now(), ...result});
-        if (!exam && (!q.case || q.step===6)) { locked=true; render(true); saveProgress(); return; }
+        if (!exam && (!q.case || q.step===6)) { render(true); saveProgress(); return; }
       }
       advance();
     };
     $('finish-session').onclick = () => {
       if (closing) return;
-      if (results.length < bank.length && !window.confirm('现在交卷？仅已提交的题目会计入本次结果。')) return;
-      finished=true; answers=[]; locked=false; target=null;
+      if (entries.length < bank.length && !window.confirm('现在交卷？仅已提交的题目会计入本次结果。')) return;
+      if (!locked) drafts[pos]=answers;
+      finished=true; target=null;
       render(); saveProgress(); node.scrollIntoView({block:'start'});
     };
     const details = Array.from(node.querySelectorAll('details'));

@@ -64,3 +64,26 @@ body[data-private-page=study] main {
   -webkit-touch-callout: default;
 }
 html:has(#session:not([hidden])) { scroll-padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+
+body[data-private-page=study] header h1 small {
+  margin-inline-start: .45rem;
+  font-size: .69em;
+  font-weight: 500;
+  color: inherit;
+  white-space: nowrap;
+}
+#question-nav:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 14rem) minmax(0, 9rem) auto;
+  align-items: end;
+  justify-content: start;
+  gap: 8px;
+}
+#question-nav label { display: grid; gap: 3px; min-width: 0; }
+#question-nav select, #question-number { width: 100%; min-width: 0; font: inherit; }
+#question-number { min-height: 44px; padding: 6px; border: 1px solid var(--line); color: var(--ink); background: var(--paper); }
+#nav-status { grid-column: 1 / -1; color: var(--incorrect); margin: 0; }
+#nav-status:empty { display: none; }
+@media (max-width: 520px) {
+  #question-nav:not([hidden]) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; justify-content: stretch; }
+}
