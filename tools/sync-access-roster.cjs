@@ -3,7 +3,7 @@ const path = require('node:path');
 const newPrivateKey = require('./new-private-key.cjs');
 const ring = require('../v6-preview/js/keyring.js');
 
-const ownerId = 'a51605e62968be0387147ca3ac2d024986245aeef51a5ae174fa17dfe8fdcfe1';
+const ownerId = '9aa6736ba73220008809304de105234f933cffb5703fb9ebf1059614dd7cfd1c';
 const columns = ['序号','Key ID','使用人备注','权限类型','私钥明文','状态'];
 const root = path.resolve(__dirname,'..');
 const configPath = path.join(root,'v6-preview/bank/keyring.json');
