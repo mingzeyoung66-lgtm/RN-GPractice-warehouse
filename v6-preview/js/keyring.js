@@ -31,11 +31,25 @@ const StudyKeyring = (() => {
   function crypt(operation, key, iv, context, payload) {
     return crypto.subtle[operation]({name:'AES-GCM',iv,additionalData:text.encode(context)},key,payload);
   }
-  async function wrap(value, bundleId, dek) {
+  const pbkdf2 = 'pbkdf2-sha256-600000';
+  function wrappingKey(value, salt, kdf, usages) {
+    if (kdf === undefined) return derive(value,salt,'nclex-wrap-v1',usages);
+    if (kdf !== pbkdf2) throw Error('授权条目使用了未知的密钥派生方式。');
+    return derivePbkdf2(value,salt,usages);
+  }
+  async function derivePbkdf2(value,salt,usages) {
+    const encoded = text.encode(value.trim());
+    try {
+      const input = await crypto.subtle.importKey('raw',encoded,'PBKDF2',false,['deriveKey']);
+      return await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},
+        input,{name:'AES-GCM',length:256},false,usages);
+    } finally { encoded.fill(0); }
+  }
+  async function wrap(value, bundleId, dek, kdf) {
     const id = await identify(value), salt = random(16), iv = random(12);
-    const key = await derive(value, salt, 'nclex-wrap-v1', ['encrypt']);
+    const key = await wrappingKey(value,salt,kdf,['encrypt']);
     const wrappedKey = await crypt('encrypt',key,iv,'nclex-slot-v1:' + bundleId + ':' + id,dek);
-    return {id,salt:encode(salt),iv:encode(iv),wrappedKey:encode(new Uint8Array(wrappedKey))};
+    return {id,salt:encode(salt),iv:encode(iv),wrappedKey:encode(new Uint8Array(wrappedKey)),...(kdf && {kdf})};
   }
   async function unwrap(config, value) {
     if (config.schema !== 'nclex-keyring-v1' || !/^[a-f0-9-]{36}$/.test(config.bundleId)
@@ -44,7 +58,7 @@ const StudyKeyring = (() => {
     const slot = config.recipients.find(entry => entry.id === id);
     if (!slot) throw Error('私钥无效或已废除。');
     try {
-      const key = await derive(value,decode(slot.salt),'nclex-wrap-v1',['decrypt']);
+      const key = await wrappingKey(value,decode(slot.salt),slot.kdf,['decrypt']);
       const dek = new Uint8Array(await crypt('decrypt',key,decode(slot.iv),'nclex-slot-v1:' + config.bundleId + ':' + id,decode(slot.wrappedKey)));
       if (dek.length !== 32) { dek.fill(0); throw Error('Invalid DEK'); }
       return {id,dek};

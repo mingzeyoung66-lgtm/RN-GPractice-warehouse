@@ -4,7 +4,7 @@
 
 ## 授权管理
 
-`v6-preview/bank/NCLEX-2046.enc.json` 存放随机 256 位 DEK 经 AES-256-GCM 加密的题库。公开配置 `v6-preview/bank/keyring.json` 含题库 ID、密文 SHA-256 和各人的授权条目。每个条目包含私钥标识的 SHA-256、随机 16 字节盐、随机 12 字节 IV 和 AES-256-GCM 封装的 DEK。封装密钥采用 HKDF-SHA-256 从独立私钥派生。私钥和 DEK 均在公开仓库外处理。
+`v6-preview/bank/NCLEX-2046.enc.json` 存放随机 256 位 DEK 经 AES-256-GCM 加密的题库。公开配置 `v6-preview/bank/keyring.json` 含题库 ID、密文 SHA-256 和各人的授权条目。每个条目包含私钥标识的 SHA-256、随机 16 字节盐、随机 12 字节 IV 和 AES-256-GCM 封装的 DEK。本人永久授权用 PBKDF2-HMAC-SHA-256（600,000 次迭代）派生封装密钥，既有其他授权沿用 HKDF-SHA-256。私钥和 DEK 均在公开仓库外处理。
 
 私有台账保存在本机的 `.private/nclex-key-ledger.csv`，该目录及 CSV 文件均由 `.gitignore` 排除。公开的 [授权状态名录](ACCESS_ROSTER.md) 仅列出 Key ID、可公开的备注和状态。
 

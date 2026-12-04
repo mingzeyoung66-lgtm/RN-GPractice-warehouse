@@ -10,10 +10,11 @@
       "wrappedKey": "jN0h+OKurFwnnjLw/6asITcq5+WciSFFx0G0Ug+FDSXsgor3pxjSmz7GvGZPw5pl"
     },
     {
-      "id": "9aa6736ba73220008809304de105234f933cffb5703fb9ebf1059614dd7cfd1c",
-      "salt": "wJpL8/IkuM+1l4fKetz/MQ==",
-      "iv": "prhcDFtJaS8HATUJ",
-      "wrappedKey": "MZKjgl4NT/DOO/mfK6Rrt2CB7WxemEbBxwTt9NjKuo3iFh9yXbfoMJ3t8nhKa6v0"
+      "id": "9cbea26b02ed35d9750e80940a156845eba2c63628c4acbb3e45cf13f6d0c6af",
+      "salt": "y0UcfqexERy34MtlFrCejQ==",
+      "iv": "J6+x0QEGm9lGKUGc",
+      "wrappedKey": "aBbEzofnNzXg6vHRFIUKx7VrUImVJ8W5Fj0XZdbJ4WaCHaS69AT9BGLql4+0Gm6i",
+      "kdf": "pbkdf2-sha256-600000"
     }
   ]
 }
