@@ -27,7 +27,7 @@ const PrivateCache = (() => {
   function lookup(store, id, found) {
     const request = store.get(id);
     request.onsuccess = () => {
-      if (request.result) { found(request.result, id); return; }
+      if (request.result || id === 'public-trial') { found(request.result, id); return; }
       const legacy = store.get('current');
       legacy.onsuccess = () => {
         const entry = legacy.result;

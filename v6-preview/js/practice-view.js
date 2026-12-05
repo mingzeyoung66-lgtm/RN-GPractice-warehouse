@@ -33,6 +33,19 @@ const PracticeView = (() => {
       <thead><tr><th scope="col">项目</th>${headings}</tr></thead><tbody>${rows}</tbody></table></div>`;
   }
 
+  function ordered(part, row, answers, locked) {
+    const values = answers?.length ? answers : part.options.map((_, j) => j);
+    return '<ol class="order-list">' + values.map((value, i) =>
+      `<li data-order-row="${row}" data-order-index="${i}" ${locked ? '' : 'draggable="true"'}>
+        <div><span lang="en">${e(part.options[value])}</span>
+          ${locked ? '' : `<span class="order-controls">
+            <button type="button" data-shift="-1" aria-label="上移第 ${i + 1} 项" ${i === 0 ? 'disabled' : ''}>↑</button>
+            <button type="button" data-shift="1" aria-label="下移第 ${i + 1} 项" ${i === values.length - 1 ? 'disabled' : ''}>↓</button>
+          </span>`}
+        </div>
+      </li>`).join('') + '</ol>';
+  }
+
   function controls(q, answers, locked, target) {
     const disabled = locked ? 'disabled' : '';
     if (q.type.startsWith('Matrix')) return matrix(q, answers, locked);
@@ -71,23 +84,33 @@ const PracticeView = (() => {
               ${filled ? `<button type="button" class="remove" data-remove="${i}" data-slot="${k}" aria-label="移除位置 ${k + 1} 的答案" ${disabled}>×</button>` : ''}</div>`;
           }).join('') + '</div><p class="slot-label">备选项</p>';
       }
-      const control = q.type.startsWith('Drop-down') ? dropdown(part, i)
+      const control = q.type === 'Ordered response' ? ordered(part, i, selected, locked)
+        : q.type === 'Text cloze' ? `<input type="text" data-text="${i}" value="${e(selected[0])}"
+          aria-label="${e(part.label)}" autocomplete="off" ${disabled}>`
+        : q.type.startsWith('Drop-down') ? dropdown(part, i)
         : '<div class="option-list">' + part.options.map((_, j) => choice(part, i, j, selected, locked, drag, !drag && !q.type.startsWith('Highlight'))).join('') + '</div>';
       return `<section class="group">${heading}${slots}${control}</section>`;
     }).join('');
     return `<div class="${q.type === 'Bow-tie' ? 'bow' : 'response-groups'}">${groups}</div>`;
   }
 
-  function records(q) {
-    return q.records.map(([title, body]) => {
+  function records(q, selected) {
+    const panels = q.records.map(([title, body]) => {
       const lines = body.split('\n');
       const table = lines.length > 1 && lines.every(line => line.includes('|'));
       const text = table
         ? '<div class="scroll" tabindex="0" role="region" aria-label="病例资料表格"><table class="matrix chart-table" lang="en"><tbody>' + lines.map(line =>
           '<tr>' + line.split('|').map(cell => `<td>${e(cell.trim())}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>'
         : `<div class="chart-text" lang="en">${e(body)}</div>`;
-      return `<details class="chart-entry" open><summary>${e(recordLabel[title] || title)}</summary>${text}</details>`;
-    }).join('');
+      return {title:recordLabel[title] || title, text};
+    });
+    if (selected === undefined) return panels.map(({title,text}) =>
+      `<details class="chart-entry" open><summary>${e(title)}</summary>${text}</details>`).join('');
+    if (panels.length === 1) return panels[0].text;
+    const active = panels[selected] ? selected : 0;
+    return '<div class="chart-tabs" role="group" aria-label="患者记录分类">' +
+      panels.map(({title}, i) => `<button type="button" data-record-tab="${i}" aria-pressed="${i === active}">${e(title)}</button>`).join('') +
+      '</div>' + panels[active].text;
   }
 
   function feedback(q, r, attempt = {}) {
@@ -97,6 +120,10 @@ const PracticeView = (() => {
     const marker = {correct: '✓', partial: '◐', incorrect: '×'}[grade];
     const groups = q.parts.map((part, i) => {
       const unit = details.units[i];
+      if (q.type === 'Ordered response') {
+        return '<section class="feedback-unit"><h4>正确顺序</h4><ol>' +
+          part.keys.map(key => '<li lang="en">' + e(part.options[key]) + '</li>').join('') + '</ol></section>';
+      }
       const lines = [
         ['hit', '选对', unit.hits], ['wrong', '误选', unit.wrong], ['missed', '漏选', unit.missed]
       ].flatMap(([kind, label, indices]) => indices.map(k =>

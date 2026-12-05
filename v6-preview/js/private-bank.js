@@ -7,7 +7,7 @@
     'Multiple choice', 'Multiple response SATA', 'Select N', 'Multiple response grouping',
     'Matrix multiple choice', 'Matrix multiple response', 'Drop-down cloze', 'Drop-down rationale',
     'Drop-down table', 'Drag-and-drop cloze', 'Drag-and-drop rationale', 'Highlight text',
-    'Highlight table', 'Bow-tie', 'Trend', 'Ordered response', 'Numeric response'
+    'Highlight table', 'Text cloze', 'Bow-tie', 'Trend', 'Ordered response', 'Numeric response'
   ]);
   function validate(bank) {
     if (!Array.isArray(bank) || !bank.length) throw Error('请选择非空 JSON 题目数组。');
@@ -105,7 +105,7 @@
   if (typeof module === 'object' && module.exports) { module.exports = {encrypt,decrypt,validate,arrange}; return; }
 
   const $ = id => document.getElementById(id);
-  const status = message => { ($('action-status') || $('status')).textContent = message; };
+  const status = message => { (!practice.hidden && $('action-status') || $('status')).textContent = message; };
   const practice = $('practice');
   const protectedContent = '.answer-sheet, .record, .feedback';
   const editable = 'input, textarea, select, [contenteditable=true]';
@@ -132,7 +132,76 @@
   let bank = [], pos = 0, answers = [], drafts = {}, results = {}, history = [], format = '';
   let locked = false, target = null, exam = false, revision = 0, finished = false;
   let active = null, cached = null, settings = null, saves = Promise.resolve();
-  let queueError = null, closing = false;
+  let queueError = null, closing = false, opening = false;
+  let page = 'bank', favorites = {}, dismissed = {}, timer, timerStarted = 0;
+  let recordTab = 0;
+  const trialId = 'public-trial';
+  const isCorrect = result => result.max > 0 && result.earned === result.max;
+  const timerSnapshot = () => ({...timer, elapsed: elapsed()});
+  function elapsed() {
+    const value = timer.elapsed + (timerStarted ? performance.now() - timerStarted : 0);
+    return timer.limit ? Math.min(timer.limit, value) : value;
+  }
+  function stopTimer() {
+    timer.elapsed = elapsed();
+    timerStarted = 0;
+  }
+  function syncTimer() {
+    const visible = page === 'bank' && !timer.paused && !finished && !$('session').hidden;
+    if (visible && !timerStarted) timerStarted = performance.now();
+    else if (!visible) stopTimer();
+    drawTimer();
+  }
+  function drawTimer() {
+    if (!timer || $('session').hidden) return;
+    const used = elapsed();
+    const remaining = timer.limit ? Math.max(0, timer.limit - used) : used;
+    const total = (timer.limit ? Math.ceil : Math.floor)(remaining / 1000);
+    const seconds = String(total % 60).padStart(2, '0');
+    $('time-display').textContent = (timer.limit ? '剩余 ' : '用时 ') +
+      String(Math.floor(total / 60)).padStart(2, '0') + ':' + seconds;
+    $('count-up').hidden = !timer.limit;
+    if (!closing && timer.limit && remaining === 0 && !timer.paused) {
+      stopTimer();
+      timer.paused = true;
+      applyPause();
+      saveProgress();
+    }
+  }
+  function applyPause() {
+    $('pause').textContent = timer.paused ? '继续' : '暂停';
+    $('practice').hidden = timer.paused;
+    $('paused').hidden = !timer.paused;
+    $('pause-title').textContent = timer.limit && timer.elapsed >= timer.limit ? '倒计时结束' : '练习已暂停';
+    $('favorite').disabled = timer.paused || finished;
+    Array.from($('question-nav').elements).forEach(control => { control.disabled = timer.paused; });
+  }
+  function togglePause() {
+    if (closing || finished) return;
+    if (timer.paused && timer.limit && timer.elapsed >= timer.limit) timer.limit = 0;
+    timer.paused = !timer.paused;
+    applyPause();
+    syncTimer();
+    if (timer.paused) $('resume').focus();
+    else $('pause').focus();
+    saveProgress();
+  }
+  $('pause').onclick = $('resume').onclick = togglePause;
+  $('timer-form').onsubmit = event => {
+    event.preventDefault();
+    if (closing || !event.currentTarget.checkValidity()) return;
+    timer = {elapsed:0, limit:$('timer-minutes').valueAsNumber * 60000, paused:false};
+    timerStarted = 0;
+    applyPause(); syncTimer(); saveProgress();
+  };
+  $('count-up').onclick = () => {
+    if (closing) return;
+    stopTimer(); timer.limit = 0; applyPause(); syncTimer(); saveProgress();
+  };
+  setInterval(drawTimer, 250);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && active) saveProgress();
+  });
 
   async function writeProgress(key, snapshot) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -152,12 +221,13 @@
   function saveProgress() {
     if (!active) return saves;
     const session = active;
-    const snapshot = {navigation:1, settings, pos, answers, drafts, results, history, format, finished};
+    const snapshot = {navigation:1, settings, pos, answers, drafts, results, history, format, finished,
+      favorites, dismissed, timer:timerSnapshot()};
     // Serialize now. The user may keep interacting while earlier writes finish.
     const copy = JSON.parse(JSON.stringify(snapshot));
     $('save-state').textContent = '正在保存本地进度…';
     saves = saves.then(async () => {
-      const progress = await writeProgress(session.key, copy);
+      const progress = session.trial ? copy : await writeProgress(session.key, copy);
       const token = crypto.randomUUID();
       await PrivateCache.write(session.id, session.token, {token, progress});
       session.token = token;
@@ -171,13 +241,16 @@
   }
   function showCache() {
     $('cache-note').textContent = cached ? '已缓存题库。输入私钥并通过线上核验后即可继续。' : '';
-    $('clear-cache').disabled = !cached;
+
   }
   async function refreshCache() {
     try { cached = await PrivateCache.hasData(); showCache(); }
     catch { $('cache-note').textContent = '当前浏览器无法读取本地缓存。'; }
   }
   function clear() {
+    timerStarted=0; timer={elapsed:0,limit:0,paused:false}; page='bank';
+    favorites={}; dismissed={}; recordTab=0;
+    $('lock').hidden=true;
     revision++; bank=[]; pos=0; answers=[]; drafts={}; results={}; history=[]; format=''; locked=false;
     target=null; active=null; settings=null; queueError=null; finished=false;
     $('practice').replaceChildren(); $('bank-summary').textContent='';
@@ -186,6 +259,7 @@
   }
   $('lock').onclick = async () => {
     closing = true;
+    stopTimer();
     $('lock').disabled = true;
     await saveProgress();
     const error = queueError;
@@ -204,8 +278,9 @@
     }
   });
   addEventListener('pageshow', event => { if (event.persisted) { clear(); refreshCache(); } });
-  $('clear-cache').onclick = async () => {
-    if (!window.confirm('清除当前浏览器中所有私钥的加密题库、作答记录与进度？')) return;
+  async function clearCache() {
+    if (closing || !window.confirm('清除当前浏览器的试用记录、加密题库及所有作答进度？')) return;
+    closing = true;
     revision++;
     try {
       await saves;
@@ -214,7 +289,8 @@
       clear();
       status('已清除本地缓存。下次解锁将自动拉取题库。');
     } catch { status('清除失败，请重试。'); }
-  };
+    finally { closing = false; }
+  }
   refreshCache();
 
   function filtered(questions, {format, subject}) {
@@ -240,6 +316,7 @@
   }
   function move(index) {
     if (!locked && bank[pos]) drafts[pos] = answers;
+    if (pos !== index) recordTab = 0;
     pos = index;
     locked = Boolean(results[pos]);
     answers = locked ? results[pos].answers : (drafts[pos] || []);
@@ -262,7 +339,7 @@
   };
   $('question-nav').onsubmit = event => {
     event.preventDefault();
-    if (closing) return;
+    if (closing || timer.paused) return;
     const requested = questionIndexes()[Number($('question-number').value) - 1];
     if (requested === undefined) return;
     const index = allowedIndex(requested);
@@ -284,6 +361,14 @@
     bank = arrange(questions);
     settings = studySettings;
     exam = studySettings.exam;
+    const totals = new Map([['', bank.length], ['Traditional', bank.filter(q => q.format === 'Traditional').length]]);
+    totals.set('NGN', bank.length - totals.get('Traditional'));
+    $('bank-format').innerHTML = [...totals].map(([key, count]) =>
+      PracticeView.option(key, labelFor(key) + '（' + count.toLocaleString('en-US') + '）')).join('');
+    timer = {elapsed:0,limit:0,paused:false,...progress?.timer};
+    timerStarted = 0;
+    favorites = progress?.favorites || {};
+    dismissed = progress?.dismissed || {};
     if (progress) {
       ({pos, answers, drafts, results, history, format, finished} = progress);
       locked = Boolean(results[pos]);
@@ -293,18 +378,53 @@
       ' 道 · NGN ' + (bank.length - traditional) + ' 道';
     $('unlock').reset();
     $('session').hidden = false;
-    $('question-nav').hidden = !active;
+    $('lock').hidden = false;
     $('entry').hidden = true;
     $('save-state').textContent = active ? '本地进度已保存' : '免费试用';
     status('');
     render();
-    window.scrollTo(0,0);
+    showPage('bank');
   }
-  $('trial').onclick = () => { clear(); start(validate(TrialQuestions), {exam:false}); };
-  let settingsChanged = false;
-  $('new-session-options').addEventListener('change', () => { settingsChanged = true; });
-  $('unlock').addEventListener('reset', () => { settingsChanged = false; });
-
+  $('trial').onclick = async () => {
+    if (opening) return;
+    opening = true;
+    $('trial').disabled = true;
+    const selectedFormat = $('trial-format').value;
+    try {
+      const existing = await PrivateCache.read(trialId);
+      clear();
+      active = {id:trialId, token:existing?.token, trial:true};
+      const questions = validate(TrialQuestions);
+      const ordered = arrange(questions);
+      const progress = existing?.progress || initialProgress({exam:false});
+      if (progress.format !== selectedFormat || ordered[progress.pos]?.format !== selectedFormat) {
+        if (!progress.results[progress.pos] && ordered[progress.pos]) progress.drafts[progress.pos] = progress.answers;
+        progress.pos = ordered.findIndex(q => q.format === selectedFormat);
+        progress.answers = progress.results[progress.pos]?.answers || progress.drafts[progress.pos] || [];
+        progress.finished = false;
+      }
+      progress.format = selectedFormat;
+      start(questions, {exam:false}, progress);
+      saveProgress();
+    } catch (err) { status(err.message); }
+    finally { opening = false; $('trial').disabled = false; }
+  };
+  const initialProgress = settings => ({
+    navigation:1, settings, pos:0, answers:[], drafts:{}, results:{}, history:[], format:'', finished:false
+  });
+  function expandProgress(questions, previous) {
+    if (!previous) return initialProgress({exam:false, subject:''});
+    previous = migrate(questions, previous);
+    if (!previous.settings.subject) return previous;
+    const old = arrange(filtered(questions, {...previous.settings,format:''}));
+    const indexes = new Map(arrange(questions).map((q,i) => [q.id,i]));
+    const remap = index => indexes.get(old[index]?.id);
+    const mapEntries = values => Object.fromEntries(Object.entries(values)
+      .filter(([i]) => remap(i) !== undefined).map(([i,value]) => [remap(i),value]));
+    return {...previous, pos:remap(previous.pos) ?? 0,
+      drafts:mapEntries(previous.drafts), results:mapEntries(previous.results),
+      settings:{...previous.settings, subject:''}};
+  }
   async function fetchAsset(name) {
     const response = await fetch('bank/' + name, {cache:'no-store', credentials:'omit', redirect:'error'});
     if (!response.ok) throw Error('未能读取线上授权或题库，请检查网络后重试。');
@@ -321,11 +441,11 @@
 
   $('unlock').onsubmit = async event => {
     event.preventDefault();
+    if (opening) return;
     const button = event.currentTarget.querySelector('button'), version = ++revision;
     const privateKey = $('private-key').value.trim();
-    const requested = {exam:$('mode').value === 'exam', format:'', subject:$('bank-subject').value};
-    const explicitSettings = settingsChanged;
     if (!globalThis.crypto?.subtle) { status('请使用支持 Web Crypto 的 HTTPS 浏览器。'); return; }
+    opening = true;
     button.disabled = true;
     $('private-key').value = '';
     try {
@@ -353,13 +473,7 @@
         } catch { /* The previous cache can belong to another key. */ }
       }
       if (revision !== version) return;
-      const selected = previous && !explicitSettings ? previous.settings : requested;
-      const sameSettings = previous && ['exam','subject'].every(field => selected[field] === previous.settings[field]);
-      const selection = filtered(questions, {...selected,format:''});
-      const progress = sameSettings ? migrate(questions, previous) : {
-        navigation:1, settings:selected, pos:0, answers:[], drafts:{}, results:{},
-        history:previous?.history || [], format:'', finished:false
-      };
+      const progress = expandProgress(questions, previous);
       const token = crypto.randomUUID();
       const sealed = await writeProgress(key,progress);
       if (revision !== version) return;
@@ -369,22 +483,26 @@
       cached = true;
       if (revision !== version) return;
       active = {token,key,id};
-      start(selection,selected,progress);
+      start(questions,progress.settings,progress);
     } catch (err) { if (revision === version) status(err.message); }
-    finally { button.disabled = false; }
+    finally { opening = false; button.disabled = false; }
   };
   function choose(i,j,slot) {
-    if (closing || locked || !bank[pos]) return;
+    if (closing || timer.paused || locked || !bank[pos]) return;
     const part = bank[pos].parts[i], current = answers[i] || [], next = current.slice();
     if (!part || !Number.isInteger(j) || j<0 || j>=part.options.length) return;
     if (Number.isInteger(slot)) {
       if (slot<0 || slot>=part.n || next.some((v,k) => v===j && k!==slot)) return;
       next[slot] = j;
     } else if (part.n === 1) { next.splice(0,next.length,j); }
-    else if (next.includes(j)) { next.splice(next.indexOf(j),1); }
+    else if (next.includes(j)) { delete next[next.indexOf(j)]; }
     else if (part.n === null || next.filter(Number.isInteger).length < part.n) {
       const empty = next.findIndex(v => !Number.isInteger(v)); if (empty === -1) next.push(j); else next[empty]=j;
-    } else { status('请先选择要替换的位置，或取消一个选项。'); return; }
+    } else {
+      render(true);
+      status('请先选择要替换的位置，或取消一个选项。');
+      return;
+    }
     answers[i]=next; target=null; render(true); saveProgress();
   }
   function render(keepView = false) {
@@ -393,8 +511,15 @@
     const scroll = keepView ? Array.from(node.querySelectorAll('.scroll'), el => el.scrollLeft) : [];
     const focus = keepView && node.contains(document.activeElement) ? document.activeElement.dataset : null;
     const focusKeys = focus ? ['i','j','select','drop','remove','slot'].filter(key => key in focus) : [];
+    if (q?.type === 'Ordered response' && !locked) {
+      answers = q.parts.map((part,i) => answers[i]?.length ? answers[i] : part.options.map((_,j) => j));
+    }
     const indexes = questionIndexes(), ordinal = indexes.indexOf(pos) + 1;
-    $('question-nav').hidden = !active || (exam && finished);
+    $('question-nav').hidden = false;
+    $('pause').disabled = finished;
+    refreshFavorite();
+    applyPause();
+    syncTimer();
     const entries = Object.entries(results);
     $('bank-format').value = format;
     $('question-number').max = indexes.length;
@@ -412,11 +537,11 @@
       entries.forEach(([i,r]) => node.insertAdjacentHTML('beforeend',PracticeView.feedback(bank[i],r)));
       return;
     }
-    const records = PracticeView.records(q);
+    const records = PracticeView.records(q, recordTab);
     node.innerHTML='<div class="panel session-bar"><strong>第 '+ordinal+' / '+indexes.length+' 题</strong> · '+e(kindLabel[q.type] || q.type)+
       (q.case?' · 病例进度 '+q.step+' / 6':'')+'</div><div class="split '+(q.format==='Traditional'?'reading-layout':q.type==='Bow-tie'?'bow-layout':'')+
       '"><section class="panel record"><details class="record-fold" open><summary>患者记录</summary>'+records+'</details></section>'+
-      '<section class="panel answer-sheet"><h2 lang="en">'+e(q.stem)+'</h2>'+PracticeView.controls(q,answers,locked,target)+'</section></div>';
+      '<section class="panel answer-sheet'+(q.type.startsWith('Highlight')?' highlight-answer':'')+'"><h2 lang="en">'+e(q.stem)+'</h2>'+PracticeView.controls(q,answers,locked,target)+'</section></div>';
     const caseFirst = q.case ? pos-q.step+1 : pos;
     const caseIndexes = q.case ? Array.from({length:6}, (_,i) => caseFirst+i) : [pos];
     if (locked && !exam && caseIndexes.every(index => results[index])) {
@@ -447,7 +572,7 @@
         results[pos]=result;
         delete drafts[pos];
         locked=true;
-        if (active) history.push({questionId:q.id, submittedAt:Date.now(), ...result});
+        history.push({questionId:q.id, submittedAt:Date.now(), ...result});
         if (!exam && (!q.case || q.step===6)) { render(true); saveProgress(); return; }
       }
       advance();
@@ -470,7 +595,42 @@
         .find(el => focusKeys.every(key => el.dataset[key] === focus[key]));
       replacement?.focus({preventScroll:true});
     }
-    if (locked) { go.focus({preventScroll:true}); return; }
+    node.querySelectorAll('[data-record-tab]').forEach(button => {
+      button.onclick = () => {
+        recordTab = Number(button.dataset.recordTab);
+        render(true);
+        node.querySelector('[data-record-tab="' + recordTab + '"]')?.focus({preventScroll:true});
+      };
+    });
+    if (locked) { if (!keepView) go.focus({preventScroll:true}); return; }
+    node.querySelectorAll('[data-text]').forEach(field => {
+      field.oninput = () => { answers[Number(field.dataset.text)] = [field.value]; saveProgress(); };
+    });
+    function reorder(row, from, to) {
+      if (closing || locked || timer.paused || !Number.isInteger(from) || !Number.isInteger(to)) return;
+      const values = (answers[row] || []).slice();
+      if (from < 0 || to < 0 || from >= values.length || to >= values.length) return;
+      values.splice(to, 0, values.splice(from, 1)[0]);
+      answers[row] = values;
+      render(true); saveProgress();
+    }
+    node.querySelectorAll('[data-order-row]').forEach(item => {
+      const row = Number(item.dataset.orderRow), from = Number(item.dataset.orderIndex);
+      item.ondragstart = event => event.dataTransfer.setData('text/plain', row + ':' + from);
+      item.ondragover = event => event.preventDefault();
+      item.ondrop = event => {
+        event.preventDefault();
+        const match = event.dataTransfer.getData('text/plain').match(/^(\d+):(\d+)$/);
+        if (match && Number(match[1]) === row) reorder(row, Number(match[2]), from);
+      };
+      item.querySelectorAll('[data-shift]').forEach(button => {
+        button.onclick = () => {
+          reorder(row, from, from + Number(button.dataset.shift));
+          node.querySelector('[data-order-row="' + row + '"][data-order-index="' +
+            (from + Number(button.dataset.shift)) + '"] button:not(:disabled)')?.focus({preventScroll:true});
+        };
+      });
+    });
     node.querySelectorAll('[data-i]').forEach(control => {
       const i=Number(control.dataset.i),j=Number(control.dataset.j);
       control.onclick=() => choose(i,j,target?.[0]===i?target[1]:undefined);
@@ -485,4 +645,90 @@
       btn.ondrop=ev=>{ev.preventDefault();const data=ev.dataTransfer.getData('text/plain').match(/^(\d+):(\d+)$/);if(data&&Number(data[1])===i)choose(i,Number(data[2]),k);};
     });
   }
+  const labelFor = key => ({Traditional:'传统题', NGN:'NGN 新题型'}[key] || '全部');
+  function refreshFavorite() {
+    const selected = Boolean(favorites[bank[pos]?.id]);
+    $('favorite').textContent = selected ? '取消收藏' : '收藏本题';
+    $('favorite').setAttribute('aria-pressed', selected);
+  }
+  $('favorite').onclick = () => {
+    if (closing || timer.paused || !bank[pos]) return;
+    const id = bank[pos].id;
+    if (favorites[id]) delete favorites[id]; else favorites[id] = true;
+    refreshFavorite(); saveProgress();
+  };
+  function showPage(next) {
+    page = next;
+    $('main-nav').querySelectorAll('button').forEach(button => {
+      if (button.dataset.page === page) button.setAttribute('aria-current','page');
+      else button.removeAttribute('aria-current');
+    });
+    $('question-page').hidden = page !== 'bank';
+    $('library-page').hidden = page === 'bank';
+    if (page !== 'bank') renderLibrary();
+    syncTimer();
+    window.scrollTo(0,0);
+  }
+  $('main-nav').onclick = event => {
+    const next = event.target.closest('[data-page]')?.dataset.page;
+    if (next && !closing) { showPage(next); saveProgress(); }
+  };
+  function renderLibrary() {
+    const el = $('library-page');
+    const e = PracticeView.e;
+    const latest = new Map(), wrong = new Map();
+    for (const entry of history) {
+      latest.set(entry.questionId, entry);
+      if (!isCorrect(entry)) wrong.set(entry.questionId, entry);
+    }
+    const list = page === 'wrong' ? bank.filter(q => wrong.has(q.id) &&
+      wrong.get(q.id).submittedAt > (dismissed[q.id] ?? -1)) : bank.filter(q => favorites[q.id]);
+    if (page === 'profile') {
+      const groups = ['', 'Traditional', 'NGN'].map(kind => {
+        const questions = bank.filter(q => !kind || q.format === kind);
+        const attempted = questions.map(q => latest.get(q.id)).filter(Boolean);
+        const rate = attempted.length ? Math.round(attempted.filter(isCorrect).length / attempted.length * 100) + '%' : '—';
+        return '<tr><th scope="row">'+labelFor(kind)+'</th><td>'+attempted.length+' / '+questions.length+'</td><td>'+rate+'</td></tr>';
+      }).join('');
+      el.innerHTML = '<h2>个人</h2><table class="profile-stats"><thead><tr><th scope="col">题型</th><th scope="col">已答 / 总题数</th><th scope="col">正确率</th></tr></thead><tbody>'+groups+'</tbody></table>'+
+        '<p>按每题最近一次作答统计。</p><div class="actions"><button class="primary" data-action="resume">继续上次练习</button><button data-action="clear">清空本地缓存</button></div>';
+      return;
+    }
+    const title = page === 'wrong' ? '错题' : '收藏';
+    const entries = list.map(q => {
+      const canRemove = page === 'favorites' || isCorrect(latest.get(q.id) || {});
+      return '<li><span>第 '+(bank.indexOf(q)+1)+' 题 · '+e(kindLabel[q.type] || q.type)+'</span><div>'+
+        '<button data-action="open" data-id="'+e(q.id)+'">'+(page === 'wrong' ? '重做' : '查看')+'</button>'+
+        (canRemove ? '<button data-action="remove" data-id="'+e(q.id)+'">'+(page === 'wrong' ? '移出错题' : '取消收藏')+'</button>' : '')+'</div></li>';
+    }).join('');
+    el.innerHTML = '<h2>'+title+'（'+list.length+'）</h2>' +
+      (entries ? '<ul class="library-list">'+entries+'</ul>' : '<p>暂无'+title+'。</p>');
+  }
+  $('library-page').onclick = event => {
+    const button = event.target.closest('[data-action]');
+    if (!button || closing) return;
+    const {action,id} = button.dataset;
+    if (action === 'clear') { clearCache(); return; }
+    if (action === 'resume') {
+      if (finished) move(pos);
+      showPage('bank'); saveProgress(); return;
+    }
+    if (action === 'remove') {
+      if (page === 'wrong') dismissed[id] = Date.now(); else delete favorites[id];
+      renderLibrary(); refreshFavorite(); saveProgress(); return;
+    }
+    const index = bank.findIndex(q => q.id === id);
+    if (index < 0) return;
+    const q = bank[index];
+    if (!questionIndexes().includes(index)) format = '';
+    let destination = allowedIndex(index);
+    if (page === 'wrong') {
+      destination = q.case ? index - q.step + 1 : index;
+      for (let i = destination; i < destination + (q.case ? 6 : 1); i++) {
+        delete results[i]; delete drafts[i];
+      }
+      if (pos >= destination && pos < destination + (q.case ? 6 : 1)) { locked = true; answers = []; }
+    }
+    move(destination); showPage('bank');
+  };
 })();
